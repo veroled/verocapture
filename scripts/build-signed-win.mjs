@@ -61,6 +61,17 @@ console.log(' - Autore  :', cfg.publisherName);
 console.log(' - Segreti : caricati in memoria (non stampati)');
 if (CHECK_ONLY) process.exit(0);
 
+if (!process.argv.includes('--skip-tests')) {
+  console.log('\nCancello pre-firma: test unitari + Auto-Tester E2E...');
+  for (const args of [['--test', 'test/verocapture.test.mjs'], ['scripts/run-e2e.mjs']]) {
+    const t = spawnSync(process.execPath, args, { cwd: APP_DIR, stdio: 'inherit' });
+    if (t.status !== 0) {
+      console.error(`Build firmata bloccata: test fallito (${args.join(' ')})`);
+      process.exit(t.status || 1);
+    }
+  }
+}
+
 const pkg = JSON.parse(fs.readFileSync(path.join(APP_DIR, 'package.json'), 'utf8'));
 const dlibPath = path.join(os.homedir(), '.config', 'veroled', 'azure-signing-dlib', 'bin', 'x64', 'Azure.CodeSigning.Dlib.dll');
 if (!fs.existsSync(dlibPath)) {

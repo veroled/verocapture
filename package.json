@@ -8,6 +8,7 @@
   "scripts": {
     "start": "electron .",
     "test": "node --test test/*.test.mjs",
+    "test:e2e": "node scripts/run-e2e.mjs",
     "build:win": "electron-builder --win portable nsis --x64",
     "build:signed": "node scripts/build-signed-win.mjs",
     "build:signed:check": "node scripts/build-signed-win.mjs --check"
