@@ -1,0 +1,303 @@
+<!doctype html>
+<html lang="it">
+<head>
+  <meta charset="utf-8" />
+  <title>VeroCapture — Registrazione</title>
+  <link rel="stylesheet" href="./theme.css" />
+  <style>
+    html, body {
+      width: 100%;
+      height: 100%;
+      background: transparent;
+      overflow: hidden;
+    }
+    .bar {
+      width: 100%;
+      height: 100%;
+      padding: 0 12px;
+      border-radius: 999px;
+      background: rgba(13, 15, 19, 0.94);
+      backdrop-filter: blur(20px);
+      border: 1px solid rgba(255, 255, 255, 0.18);
+      box-shadow: 0 12px 34px rgba(0, 0, 0, 0.55);
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      -webkit-app-region: drag;
+    }
+    .bar button {
+      -webkit-app-region: no-drag;
+    }
+    .rec-dot {
+      width: 10px;
+      height: 10px;
+      border-radius: 50%;
+      background: #ef4444;
+      box-shadow: 0 0 10px rgba(239, 68, 68, 0.85);
+      animation: pulse 1.2s infinite ease-in-out;
+      flex-shrink: 0;
+    }
+    .rec-dot.paused {
+      background: #f59e0b;
+      box-shadow: none;
+      animation: none;
+    }
+    .rec-dot.saving {
+      background: #22c55e;
+      box-shadow: 0 0 10px rgba(34, 197, 94, 0.8);
+    }
+    @keyframes pulse {
+      0%, 100% { opacity: 1; }
+      50% { opacity: 0.35; }
+    }
+    .timer {
+      font-size: 14px;
+      font-weight: 600;
+      font-variant-numeric: tabular-nums;
+      min-width: 48px;
+      color: #f5f5f7;
+    }
+    .area-lbl {
+      font-size: 11.5px;
+      color: #a1a1a6;
+      font-variant-numeric: tabular-nums;
+      margin-right: auto;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+    .bar .btn {
+      min-height: 32px;
+      padding: 0 11px;
+      font-size: 12px;
+    }
+    .btn.is-on {
+      background: rgba(34, 197, 94, 0.2);
+      border-color: rgba(34, 197, 94, 0.55);
+      color: #bbf7d0;
+    }
+  </style>
+</head>
+<body>
+  <div class="bar">
+    <span id="dot" class="rec-dot"></span>
+    <span id="timer" class="timer">00:00</span>
+    <span id="status" class="area-lbl">Avvio...</span>
+    <button id="btn-mic" class="btn" type="button" title="Attiva o disattiva il microfono">Mic</button>
+    <button id="btn-pause" class="btn" type="button">Pausa</button>
+    <button id="btn-gif" class="btn" type="button" title="Ferma e salva come GIF animata">GIF</button>
+    <button id="btn-stop" class="btn btn-primary" type="button" title="Ferma e salva come MP4">Salva MP4</button>
+    <button id="btn-cancel" class="btn btn-danger" type="button" title="Annulla registrazione">Annulla</button>
+  </div>
+
+  <script>
+    const dot = document.getElementById('dot');
+    const timerEl = document.getElementById('timer');
+    const statusEl = document.getElementById('status');
+    const btnMic = document.getElementById('btn-mic');
+    const btnPause = document.getElementById('btn-pause');
+    const btnGif = document.getElementById('btn-gif');
+    const btnStop = document.getElementById('btn-stop');
+    const btnCancel = document.getElementById('btn-cancel');
+
+    let mediaRecorder = null;
+    let screenStream = null;
+    let micStream = null;
+    let audioCtx = null;
+    let micGain = null;
+    let micEnabled = false;
+    let hasAudioTrack = false;
+    let paused = false;
+    let elapsedMs = 0;
+    let tickHandle = null;
+    let lastTick = 0;
+    let finishing = false;
+    let pendingWrites = Promise.resolve();
+
+    function fmtTime(ms) {
+      const total = Math.floor(ms / 1000);
+      const m = String(Math.floor(total / 60)).padStart(2, '0');
+      const s = String(total % 60).padStart(2, '0');
+      return `${m}:${s}`;
+    }
+
+    function updateMicUi() {
+      btnMic.classList.toggle('is-on', micEnabled);
+      btnMic.textContent = micEnabled ? 'Mic ON' : 'Mic OFF';
+    }
+
+    async function startRecording(init) {
+      micEnabled = Boolean(init.recordMic);
+      updateMicUi();
+      statusEl.textContent = init.areaLabel || 'Schermo';
+
+      const videoConstraints = {
+        mandatory: {
+          chromeMediaSource: 'desktop',
+          chromeMediaSourceId: init.sourceId,
+          maxWidth: init.physW,
+          maxHeight: init.physH,
+          maxFrameRate: init.fps || 30,
+        },
+      };
+
+      const audioConstraints = init.recordSystemAudio
+        ? {
+            mandatory: {
+              chromeMediaSource: 'desktop',
+              chromeMediaSourceId: init.sourceId,
+            },
+          }
+        : false;
+
+      try {
+        screenStream = await navigator.mediaDevices.getUserMedia({
+          audio: audioConstraints,
+          video: videoConstraints,
+        });
+      } catch {
+        // Fallback senza audio di sistema se il dispositivo non supporta loopback
+        screenStream = await navigator.mediaDevices.getUserMedia({
+          audio: false,
+          video: videoConstraints,
+        });
+      }
+
+      const tracks = [...screenStream.getVideoTracks()];
+      const sysAudioTracks = screenStream.getAudioTracks();
+
+      try {
+        micStream = await navigator.mediaDevices.getUserMedia({ audio: true, video: false });
+      } catch {
+        micStream = null;
+      }
+
+      if (sysAudioTracks.length > 0 || micStream) {
+        audioCtx = new AudioContext();
+        const dest = audioCtx.createMediaStreamDestination();
+        if (sysAudioTracks.length > 0) {
+          const sysSrc = audioCtx.createMediaStreamSource(new MediaStream(sysAudioTracks));
+          sysSrc.connect(dest);
+        }
+        if (micStream) {
+          const micSrc = audioCtx.createMediaStreamSource(micStream);
+          micGain = audioCtx.createGain();
+          micGain.gain.value = micEnabled ? 1 : 0;
+          micSrc.connect(micGain);
+          micGain.connect(dest);
+        }
+        tracks.push(...dest.stream.getAudioTracks());
+        hasAudioTrack = true;
+      }
+
+      const combined = new MediaStream(tracks);
+      const candidates = [
+        'video/webm;codecs=vp9,opus',
+        'video/webm;codecs=vp8,opus',
+        'video/webm',
+      ];
+      const mimeType = candidates.find((m) => MediaRecorder.isTypeSupported(m)) || 'video/webm';
+
+      mediaRecorder = new MediaRecorder(combined, {
+        mimeType,
+        videoBitsPerSecond: (init.fps || 30) >= 60 ? 8000000 : 5000000,
+      });
+
+      mediaRecorder.ondataavailable = (ev) => {
+        if (ev.data && ev.data.size > 0) {
+          const blob = ev.data;
+          pendingWrites = pendingWrites.then(async () => {
+            const ab = await blob.arrayBuffer();
+            await window.veroCapture.recorderSaveChunk(ab);
+          });
+        }
+      };
+
+      mediaRecorder.start(400);
+      lastTick = Date.now();
+      tickHandle = setInterval(() => {
+        if (!paused && !finishing) {
+          const now = Date.now();
+          elapsedMs += now - lastTick;
+          lastTick = now;
+          timerEl.textContent = fmtTime(elapsedMs);
+        } else {
+          lastTick = Date.now();
+        }
+      }, 250);
+    }
+
+    function stopTracks() {
+      clearInterval(tickHandle);
+      try { if (screenStream) screenStream.getTracks().forEach((t) => t.stop()); } catch {}
+      try { if (micStream) micStream.getTracks().forEach((t) => t.stop()); } catch {}
+      try { if (audioCtx) audioCtx.close(); } catch {}
+    }
+
+    async function finishAs(format) {
+      if (finishing) return;
+      finishing = true;
+      dot.classList.remove('paused');
+      dot.classList.add('saving');
+      statusEl.textContent = format === 'gif' ? 'Creo GIF...' : 'Salvo MP4...';
+      btnStop.disabled = true;
+      btnGif.disabled = true;
+      btnPause.disabled = true;
+      btnCancel.disabled = true;
+
+      if (mediaRecorder && mediaRecorder.state !== 'inactive') {
+        await new Promise((resolve) => {
+          mediaRecorder.onstop = resolve;
+          mediaRecorder.stop();
+        });
+      }
+      await pendingWrites;
+      stopTracks();
+      await window.veroCapture.recorderFinish({
+        format,
+        durationSec: elapsedMs / 1000,
+        hasAudio: hasAudioTrack,
+      });
+    }
+
+    btnMic.addEventListener('click', () => {
+      micEnabled = !micEnabled;
+      if (micGain) micGain.gain.value = micEnabled ? 1 : 0;
+      updateMicUi();
+    });
+
+    btnPause.addEventListener('click', () => {
+      if (!mediaRecorder || finishing) return;
+      if (!paused) {
+        mediaRecorder.pause();
+        paused = true;
+        dot.classList.add('paused');
+        btnPause.textContent = 'Riprendi';
+      } else {
+        mediaRecorder.resume();
+        paused = false;
+        lastTick = Date.now();
+        dot.classList.remove('paused');
+        btnPause.textContent = 'Pausa';
+      }
+    });
+
+    btnStop.addEventListener('click', () => finishAs('mp4'));
+    btnGif.addEventListener('click', () => finishAs('gif'));
+    btnCancel.addEventListener('click', async () => {
+      if (finishing) return;
+      finishing = true;
+      try { if (mediaRecorder && mediaRecorder.state !== 'inactive') mediaRecorder.stop(); } catch {}
+      stopTracks();
+      await window.veroCapture.recorderCancel();
+    });
+
+    window.veroCapture.onRecorderInit((init) => {
+      startRecording(init).catch((err) => {
+        statusEl.textContent = 'Errore avvio cattura';
+        console.error(err);
+      });
+    });
+  </script>
+</body>
+</html>

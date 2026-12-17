@@ -1,0 +1,184 @@
+<!doctype html>
+<html lang="it">
+<head>
+  <meta charset="utf-8" />
+  <title>VeroCapture</title>
+  <link rel="stylesheet" href="./theme.css" />
+  <style>
+    html, body {
+      width: 100%;
+      height: 100%;
+      background: transparent;
+      overflow: hidden;
+    }
+    .card {
+      width: 100%;
+      height: 100%;
+      padding: 12px 14px;
+      border-radius: 14px;
+      background: rgba(15, 17, 21, 0.94);
+      backdrop-filter: blur(20px);
+      border: 1px solid rgba(255, 255, 255, 0.16);
+      box-shadow: 0 14px 36px rgba(0, 0, 0, 0.55);
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+    }
+    .head {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+    }
+    .title {
+      font-size: 13px;
+      font-weight: 600;
+      color: #f5f5f7;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+    .meta {
+      font-size: 11.5px;
+      color: #a1a1a6;
+    }
+    .close-btn {
+      width: 26px;
+      height: 26px;
+      border-radius: 50%;
+      border: 1px solid rgba(255, 255, 255, 0.12);
+      background: rgba(255, 255, 255, 0.06);
+      color: #f5f5f7;
+      font-size: 14px;
+      cursor: pointer;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      flex-shrink: 0;
+    }
+    .close-btn:hover { background: rgba(255, 255, 255, 0.16); }
+    .preview-wrap {
+      flex: 1;
+      min-height: 0;
+      border-radius: 9px;
+      overflow: hidden;
+      background: #07080a;
+      border: 1px solid rgba(255, 255, 255, 0.08);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+    }
+    .preview-wrap img {
+      max-width: 100%;
+      max-height: 100%;
+      object-fit: contain;
+    }
+    .actions {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+    }
+    .actions .btn {
+      flex: 1;
+      min-height: 32px;
+      padding: 0 10px;
+      font-size: 12px;
+    }
+    .pill-ok {
+      display: inline-flex;
+      align-items: center;
+      padding: 2px 8px;
+      border-radius: 999px;
+      background: rgba(34, 197, 94, 0.16);
+      color: #86efac;
+      font-size: 11px;
+      font-weight: 600;
+    }
+  </style>
+</head>
+<body>
+  <div class="card" id="card">
+    <div class="head">
+      <div style="min-width:0">
+        <div class="title" id="t-title">Cattura salvata</div>
+        <div class="meta" id="t-meta"></div>
+      </div>
+      <span class="pill-ok" id="t-copied" style="display:none">Copiato</span>
+      <button class="close-btn" id="btn-close" title="Chiudi">&times;</button>
+    </div>
+    <div class="preview-wrap" id="preview-wrap" style="display:none">
+      <img id="preview-img" alt="Anteprima cattura" />
+    </div>
+    <div class="actions" id="actions"></div>
+  </div>
+
+  <script>
+    let payload = null;
+    let hideTimer = null;
+
+    function fmtSize(bytes) {
+      if (!bytes) return '';
+      if (bytes >= 1048576) return (bytes / 1048576).toFixed(1) + ' MB';
+      return Math.max(1, Math.round(bytes / 1024)) + ' KB';
+    }
+
+    function scheduleClose() {
+      clearTimeout(hideTimer);
+      hideTimer = setTimeout(() => window.veroCapture.toastAction('close'), 9000);
+    }
+
+    document.getElementById('card').addEventListener('mouseenter', () => clearTimeout(hideTimer));
+    document.getElementById('card').addEventListener('mouseleave', scheduleClose);
+    document.getElementById('btn-close').addEventListener('click', () => window.veroCapture.toastAction('close'));
+
+    window.veroCapture.onToastInit((data) => {
+      payload = data;
+      const isImg = data.type === 'image';
+      document.getElementById('t-title').textContent = isImg
+        ? 'Screenshot pronto'
+        : (data.type === 'gif' ? 'GIF animata salvata' : 'Video MP4 salvato');
+
+      const parts = [data.filename];
+      if (data.width && data.height) parts.push(`${data.width}×${data.height}`);
+      if (data.durationSec) parts.push(`${data.durationSec}s`);
+      if (data.sizeBytes) parts.push(fmtSize(data.sizeBytes));
+      document.getElementById('t-meta').textContent = parts.join(' · ');
+
+      if (data.copied) {
+        const c = document.getElementById('t-copied');
+        c.style.display = 'inline-flex';
+        c.textContent = isImg ? 'Copiato (Ctrl+V)' : 'File copiato (Ctrl+V)';
+      }
+
+      if (isImg && data.previewDataUrl) {
+        document.getElementById('preview-wrap').style.display = 'flex';
+        document.getElementById('preview-img').src = data.previewDataUrl;
+      }
+
+      const actions = document.getElementById('actions');
+      actions.innerHTML = '';
+
+      const addBtn = (label, cls, act) => {
+        const b = document.createElement('button');
+        b.type = 'button';
+        b.className = 'btn ' + cls;
+        b.textContent = label;
+        b.addEventListener('click', () => window.veroCapture.toastAction(act, payload));
+        actions.appendChild(b);
+      };
+
+      if (isImg) {
+        addBtn('Annota / Sfoca', 'btn-primary', 'edit');
+        addBtn('Cartella', '', 'reveal');
+        addBtn('Elimina', 'btn-danger', 'delete');
+      } else {
+        addBtn('Apri video', 'btn-primary', 'open');
+        addBtn('Copia file', '', 'copy');
+        addBtn('Cartella', '', 'reveal');
+      }
+
+      scheduleClose();
+    });
+  </script>
+</body>
+</html>

@@ -1,0 +1,224 @@
+<!doctype html>
+<html lang="it">
+<head>
+  <meta charset="utf-8" />
+  <title>VeroCapture — Selezione Area</title>
+  <link rel="stylesheet" href="./theme.css" />
+  <style>
+    html, body {
+      width: 100vw;
+      height: 100vh;
+      overflow: hidden;
+      background: transparent;
+      cursor: crosshair;
+    }
+    #bg {
+      position: fixed;
+      inset: 0;
+      width: 100vw;
+      height: 100vh;
+      object-fit: fill;
+      pointer-events: none;
+      display: none;
+    }
+    #dim {
+      position: fixed;
+      inset: 0;
+      background: rgba(0, 0, 0, 0.36);
+      pointer-events: none;
+    }
+    #sel {
+      position: fixed;
+      display: none;
+      border: 1.5px solid #ffffff;
+      box-shadow: 0 0 0 9999px rgba(0, 0, 0, 0.45), 0 0 0 1px rgba(0, 0, 0, 0.6) inset;
+      background: transparent;
+      pointer-events: none;
+    }
+    #size-pill {
+      position: fixed;
+      display: none;
+      padding: 4px 10px;
+      border-radius: 999px;
+      background: rgba(11, 12, 14, 0.9);
+      border: 1px solid rgba(255, 255, 255, 0.22);
+      color: #f5f5f7;
+      font-size: 12px;
+      font-weight: 600;
+      font-variant-numeric: tabular-nums;
+      pointer-events: none;
+      z-index: 20;
+    }
+    #topbar {
+      position: fixed;
+      top: 18px;
+      left: 50%;
+      transform: translateX(-50%);
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      padding: 8px 14px;
+      border-radius: 999px;
+      background: rgba(15, 17, 21, 0.92);
+      backdrop-filter: blur(18px);
+      border: 1px solid rgba(255, 255, 255, 0.16);
+      box-shadow: 0 12px 32px rgba(0, 0, 0, 0.45);
+      z-index: 30;
+      cursor: default;
+    }
+    .mode-badge {
+      display: inline-flex;
+      align-items: center;
+      gap: 7px;
+      font-size: 12.5px;
+      font-weight: 600;
+      color: #f5f5f7;
+      padding-right: 6px;
+      border-right: 1px solid rgba(255, 255, 255, 0.14);
+    }
+    .dot {
+      width: 8px;
+      height: 8px;
+      border-radius: 50%;
+      background: #22c55e;
+    }
+    .dot.rec { background: #ef4444; }
+    .hint {
+      font-size: 12px;
+      color: #a1a1a6;
+      padding: 0 4px;
+    }
+  </style>
+</head>
+<body>
+  <img id="bg" alt="" />
+  <div id="dim"></div>
+  <div id="sel"></div>
+  <div id="size-pill"></div>
+
+  <div id="topbar">
+    <div class="mode-badge">
+      <span id="mode-dot" class="dot"></span>
+      <span id="mode-label">Screenshot Area</span>
+    </div>
+    <span class="hint">Trascina per selezionare</span>
+    <button id="btn-full" class="btn btn-primary" type="button">Schermo intero</button>
+    <button id="btn-cancel" class="btn" type="button">Annulla (Esc)</button>
+  </div>
+
+  <script>
+    const bg = document.getElementById('bg');
+    const dim = document.getElementById('dim');
+    const sel = document.getElementById('sel');
+    const sizePill = document.getElementById('size-pill');
+    const modeDot = document.getElementById('mode-dot');
+    const modeLabel = document.getElementById('mode-label');
+    const btnFull = document.getElementById('btn-full');
+    const btnCancel = document.getElementById('btn-cancel');
+    const topbar = document.getElementById('topbar');
+
+    let state = null;
+    let dragging = false;
+    let x0 = 0, y0 = 0, x1 = 0, y1 = 0;
+
+    window.veroCapture.onOverlayInit((data) => {
+      state = data;
+      if (data.mode === 'screenshot' && data.screenshotDataUrl) {
+        bg.src = data.screenshotDataUrl;
+        bg.style.display = 'block';
+        modeLabel.textContent = 'Screenshot Area';
+        modeDot.classList.remove('rec');
+      } else {
+        bg.style.display = 'none';
+        modeLabel.textContent = 'Registra Video Area';
+        modeDot.classList.add('rec');
+      }
+    });
+
+    function currentRect() {
+      const x = Math.min(x0, x1);
+      const y = Math.min(y0, y1);
+      const w = Math.abs(x1 - x0);
+      const h = Math.abs(y1 - y0);
+      return { x, y, w, h };
+    }
+
+    function updateBox() {
+      const r = currentRect();
+      dim.style.display = 'none';
+      sel.style.display = 'block';
+      sel.style.left = r.x + 'px';
+      sel.style.top = r.y + 'px';
+      sel.style.width = r.w + 'px';
+      sel.style.height = r.h + 'px';
+
+      const sf = (state && state.scaleFactor) || 1;
+      const pw = Math.round(r.w * sf);
+      const ph = Math.round(r.h * sf);
+      sizePill.style.display = 'block';
+      sizePill.textContent = `${pw} × ${ph} px`;
+      sizePill.style.left = Math.min(window.innerWidth - 130, Math.max(8, r.x)) + 'px';
+      sizePill.style.top = Math.max(8, r.y > 38 ? r.y - 32 : r.y + 8) + 'px';
+    }
+
+    window.addEventListener('mousedown', (e) => {
+      if (e.button !== 0) return;
+      if (topbar.contains(e.target)) return;
+      dragging = true;
+      x0 = x1 = e.clientX;
+      y0 = y1 = e.clientY;
+      updateBox();
+    });
+
+    window.addEventListener('mousemove', (e) => {
+      if (!dragging) return;
+      x1 = e.clientX;
+      y1 = e.clientY;
+      updateBox();
+    });
+
+    window.addEventListener('mouseup', async () => {
+      if (!dragging || !state) return;
+      dragging = false;
+      const r = currentRect();
+      if (r.w < 12 || r.h < 12) {
+        sel.style.display = 'none';
+        sizePill.style.display = 'none';
+        dim.style.display = 'block';
+        return;
+      }
+      await window.veroCapture.submitSelection({
+        mode: state.mode,
+        sourceId: state.sourceId,
+        displayBounds: state.displayBounds,
+        scaleFactor: state.scaleFactor,
+        physW: state.physW,
+        physH: state.physH,
+        dataUrl: state.screenshotDataUrl,
+        rect: r,
+      });
+    });
+
+    btnFull.addEventListener('click', async () => {
+      if (!state) return;
+      await window.veroCapture.submitSelection({
+        mode: state.mode,
+        sourceId: state.sourceId,
+        displayBounds: state.displayBounds,
+        scaleFactor: state.scaleFactor,
+        physW: state.physW,
+        physH: state.physH,
+        dataUrl: state.screenshotDataUrl,
+        rect: null,
+      });
+    });
+
+    btnCancel.addEventListener('click', () => window.veroCapture.cancelOverlay());
+
+    window.addEventListener('keydown', (e) => {
+      if (e.key === 'Escape') window.veroCapture.cancelOverlay();
+      if (e.key === 'Enter' && state) btnFull.click();
+    });
+  </script>
+</body>
+</html>

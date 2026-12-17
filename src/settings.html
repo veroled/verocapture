@@ -1,0 +1,444 @@
+<!doctype html>
+<html lang="it">
+<head>
+  <meta charset="utf-8" />
+  <title>VeroCapture — VEROLED</title>
+  <link rel="stylesheet" href="./theme.css" />
+  <style>
+    body {
+      min-height: 100vh;
+      display: flex;
+      flex-direction: column;
+      background: var(--bg);
+    }
+    .header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 16px;
+      padding: 16px 22px;
+      border-bottom: 1px solid var(--border);
+      background: var(--surface-solid);
+    }
+    .brand {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+    }
+    .brand img { height: 18px; width: auto; display: block; }
+    .ver-pill {
+      padding: 3px 9px;
+      border-radius: 999px;
+      background: rgba(255, 255, 255, 0.08);
+      border: 1px solid var(--border);
+      font-size: 11.5px;
+      font-weight: 600;
+      color: var(--text);
+    }
+    .quick-actions {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+    }
+    .main {
+      flex: 1;
+      display: grid;
+      grid-template-columns: minmax(0, 1.05fr) minmax(0, 1fr);
+      gap: 18px;
+      padding: 18px 22px 22px;
+      overflow-y: auto;
+    }
+    .panel {
+      background: var(--surface-solid);
+      border: 1px solid var(--border);
+      border-radius: var(--radius-lg);
+      padding: 16px 18px;
+      display: flex;
+      flex-direction: column;
+      gap: 14px;
+      min-width: 0;
+    }
+    .panel h2 {
+      margin: 0;
+      font-size: 14.5px;
+      font-weight: 600;
+      color: var(--text);
+    }
+    .row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      padding: 8px 0;
+      border-bottom: 1px solid rgba(255, 255, 255, 0.06);
+    }
+    .row:last-child { border-bottom: none; }
+    .row-lbl {
+      font-size: 13px;
+      color: var(--text);
+      font-weight: 500;
+    }
+    .row-sub {
+      font-size: 11.5px;
+      color: var(--text-muted);
+      margin-top: 2px;
+    }
+    .sc-btn {
+      min-width: 146px;
+      min-height: 32px;
+      padding: 0 12px;
+      border-radius: 8px;
+      border: 1px solid var(--border);
+      background: #0b0c0e;
+      color: var(--text);
+      font-size: 12.5px;
+      font-weight: 600;
+      cursor: pointer;
+    }
+    .sc-btn.listening {
+      border-color: #38bdf8;
+      background: rgba(56, 189, 248, 0.14);
+      color: #bae6fd;
+    }
+    .sc-btn.err {
+      border-color: rgba(239, 68, 68, 0.7);
+      color: #fecaca;
+    }
+    select.ctrl {
+      min-height: 32px;
+      padding: 0 10px;
+      border-radius: 8px;
+      border: 1px solid var(--border);
+      background: #0b0c0e;
+      color: var(--text);
+      font-size: 12.5px;
+    }
+    .dir-row {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      min-width: 0;
+    }
+    .dir-path {
+      flex: 1;
+      min-width: 0;
+      font-size: 12px;
+      color: var(--text-muted);
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      padding: 7px 10px;
+      border-radius: 8px;
+      background: #0b0c0e;
+      border: 1px solid var(--border);
+    }
+    .recent-list {
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+      overflow-y: auto;
+      max-height: 490px;
+    }
+    .rec-item {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      padding: 10px 12px;
+      border-radius: 10px;
+      background: rgba(255, 255, 255, 0.03);
+      border: 1px solid rgba(255, 255, 255, 0.07);
+    }
+    .rec-info { min-width: 0; }
+    .rec-name {
+      font-size: 12.5px;
+      font-weight: 600;
+      color: var(--text);
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+    .rec-meta {
+      font-size: 11px;
+      color: var(--text-muted);
+      margin-top: 2px;
+    }
+    .rec-acts {
+      display: flex;
+      gap: 6px;
+      flex-shrink: 0;
+    }
+    .rec-acts .btn {
+      min-height: 28px;
+      padding: 0 10px;
+      font-size: 11.5px;
+    }
+    .badge-type {
+      display: inline-block;
+      padding: 1px 6px;
+      border-radius: 5px;
+      font-size: 10.5px;
+      font-weight: 600;
+      text-transform: uppercase;
+      margin-right: 6px;
+      background: rgba(255, 255, 255, 0.1);
+      color: #f5f5f7;
+    }
+    .badge-type.video { background: rgba(239, 68, 68, 0.2); color: #fecaca; }
+    .badge-type.gif { background: rgba(56, 189, 248, 0.2); color: #bae6fd; }
+    .empty {
+      font-size: 13px;
+      color: var(--text-muted);
+      padding: 20px 8px;
+      text-align: center;
+    }
+    @media (max-width: 780px) {
+      .main { grid-template-columns: 1fr; }
+    }
+  </style>
+</head>
+<body>
+  <header class="header">
+    <div class="brand">
+      <img src="../assets/wordmark-white.svg" alt="VEROLED" />
+      <span class="ver-pill" id="ver-pill">VeroCapture v1.0.0</span>
+    </div>
+    <div class="quick-actions">
+      <button id="act-shot" class="btn btn-primary" type="button">Screenshot Area</button>
+      <button id="act-vid" class="btn" type="button">Registra Video Area</button>
+      <button id="act-full" class="btn" type="button">Video Schermo Intero</button>
+      <button id="act-dir" class="btn" type="button">Cartella</button>
+    </div>
+  </header>
+
+  <main class="main">
+    <section class="panel">
+      <h2>Scorciatoie da tastiera (sempre attive in background)</h2>
+      <div>
+        <div class="row">
+          <div>
+            <div class="row-lbl">Screenshot Area</div>
+            <div class="row-sub">Seleziona un'area, copia subito negli appunti e salva</div>
+          </div>
+          <button class="sc-btn" data-sc="screenshotArea" type="button">Alt+Shift+S</button>
+        </div>
+        <div class="row">
+          <div>
+            <div class="row-lbl">Registra Video Area (MP4 / GIF)</div>
+            <div class="row-sub">Seleziona l'area e avvia registrazione con barra nascosta</div>
+          </div>
+          <button class="sc-btn" data-sc="videoArea" type="button">Alt+Shift+R</button>
+        </div>
+        <div class="row">
+          <div>
+            <div class="row-lbl">Registra Schermo Intero</div>
+            <div class="row-sub">Avvio istantaneo sul monitor dove si trova il cursore</div>
+          </div>
+          <button class="sc-btn" data-sc="videoFullscreen" type="button">Alt+Shift+F</button>
+        </div>
+        <div class="row">
+          <div>
+            <div class="row-lbl">Apri ultimo scatto nell'Editor</div>
+            <div class="row-sub">Aggiungi frecce, testo o sfocatura GDPR irreversibile</div>
+          </div>
+          <button class="sc-btn" data-sc="openLastEditor" type="button">Alt+Shift+E</button>
+        </div>
+      </div>
+
+      <h2>Preferenze cattura e video</h2>
+      <div>
+        <div class="row">
+          <div>
+            <div class="row-lbl">Qualità Video MP4</div>
+            <div class="row-sub">H.264 compatibile con WhatsApp, Telegram e iOS</div>
+          </div>
+          <select id="sel-preset" class="ctrl">
+            <option value="whatsapp">Compatto WhatsApp (veloce)</option>
+            <option value="high">Alta qualità (CRF 19)</option>
+          </select>
+        </div>
+        <div class="row">
+          <div>
+            <div class="row-lbl">Fluidità Video (FPS)</div>
+            <div class="row-sub">30 fps consigliato per guide; 60 fps per animazioni</div>
+          </div>
+          <select id="sel-fps" class="ctrl">
+            <option value="30">30 FPS</option>
+            <option value="60">60 FPS</option>
+          </select>
+        </div>
+        <div class="row">
+          <div>
+            <div class="row-lbl">Formato Screenshot</div>
+            <div class="row-sub">PNG nitido per testo e UI; JPG più leggero</div>
+          </div>
+          <select id="sel-img" class="ctrl">
+            <option value="png">PNG (senza perdita)</option>
+            <option value="jpg">JPG (leggero)</option>
+          </select>
+        </div>
+        <div class="row">
+          <div class="row-lbl">Copia automaticamente negli appunti (Ctrl+V pronto)</div>
+          <input id="chk-copy" type="checkbox" />
+        </div>
+        <div class="row">
+          <div class="row-lbl">Registra audio di sistema di partenza</div>
+          <input id="chk-sysaudio" type="checkbox" />
+        </div>
+        <div class="row">
+          <div class="row-lbl">Attiva microfono di partenza nei video</div>
+          <input id="chk-mic" type="checkbox" />
+        </div>
+        <div class="row">
+          <div class="row-lbl">Avvia VeroCapture all'accesso di Windows</div>
+          <input id="chk-autostart" type="checkbox" />
+        </div>
+      </div>
+
+      <div class="dir-row">
+        <div class="dir-path" id="dir-path">-</div>
+        <button id="btn-choose-dir" class="btn" type="button">Cambia</button>
+      </div>
+    </section>
+
+    <section class="panel">
+      <h2>Catture recenti (100% offline sul tuo PC)</h2>
+      <div class="recent-list" id="recent-list">
+        <div class="empty">Nessuna cattura ancora. Premi <span class="kbd">Alt+Shift+S</span> per uno screenshot o <span class="kbd">Alt+Shift+R</span> per registrare un video.</div>
+      </div>
+    </section>
+  </main>
+
+  <script>
+    let appState = null;
+    let listeningKey = null;
+
+    function fmtSize(bytes) {
+      if (!bytes) return '';
+      if (bytes >= 1048576) return (bytes / 1048576).toFixed(1) + ' MB';
+      return Math.max(1, Math.round(bytes / 1024)) + ' KB';
+    }
+
+    function render(state) {
+      appState = state;
+      const cfg = state.config;
+      document.getElementById('ver-pill').textContent = `VeroCapture v${state.version}`;
+      document.getElementById('sel-preset').value = cfg.videoPreset;
+      document.getElementById('sel-fps').value = String(cfg.videoFps);
+      document.getElementById('sel-img').value = cfg.imageFormat;
+      document.getElementById('chk-copy').checked = Boolean(cfg.copyAfterCapture);
+      document.getElementById('chk-sysaudio').checked = Boolean(cfg.recordSystemAudio);
+      document.getElementById('chk-mic').checked = Boolean(cfg.recordMic);
+      document.getElementById('chk-autostart').checked = Boolean(cfg.autoStart);
+      document.getElementById('dir-path').textContent = cfg.saveDir;
+
+      document.querySelectorAll('.sc-btn').forEach((btn) => {
+        const k = btn.dataset.sc;
+        const st = state.shortcutStatus && state.shortcutStatus[k];
+        if (listeningKey !== k) {
+          btn.classList.remove('listening');
+          btn.textContent = cfg.shortcuts[k] || 'Non impostata';
+        }
+        btn.classList.toggle('err', Boolean(st && !st.ok));
+        btn.title = st && !st.ok ? 'Scorciatoia già usata da un altro programma: clicca per cambiarla' : 'Clicca e premi la nuova combinazione';
+      });
+
+      const list = document.getElementById('recent-list');
+      const items = cfg.recent || [];
+      if (!items.length) {
+        list.innerHTML = `<div class="empty">Nessuna cattura ancora. Premi <span class="kbd">${cfg.shortcuts.screenshotArea}</span> per uno screenshot o <span class="kbd">${cfg.shortcuts.videoArea}</span> per registrare un video.</div>`;
+        return;
+      }
+      list.innerHTML = '';
+      for (const it of items) {
+        const row = document.createElement('div');
+        row.className = 'rec-item';
+        const info = document.createElement('div');
+        info.className = 'rec-info';
+        const badgeCls = it.type === 'video' ? 'video' : (it.type === 'gif' ? 'gif' : '');
+        const badgeLbl = it.type === 'video' ? 'MP4' : (it.type === 'gif' ? 'GIF' : 'FOTO');
+        const metaParts = [];
+        if (it.width && it.height) metaParts.push(`${it.width}×${it.height}`);
+        if (it.durationSec) metaParts.push(`${it.durationSec}s`);
+        if (it.sizeBytes) metaParts.push(fmtSize(it.sizeBytes));
+        info.innerHTML = `<div class="rec-name"><span class="badge-type ${badgeCls}">${badgeLbl}</span>${it.filename}</div><div class="rec-meta">${metaParts.join(' · ')}</div>`;
+
+        const acts = document.createElement('div');
+        acts.className = 'rec-acts';
+        const bOpen = document.createElement('button');
+        bOpen.className = 'btn btn-primary';
+        bOpen.textContent = it.type === 'image' ? 'Editor' : 'Apri';
+        bOpen.addEventListener('click', () => window.veroCapture.triggerAction('open-file', it));
+        const bCopy = document.createElement('button');
+        bCopy.className = 'btn';
+        bCopy.textContent = 'Copia';
+        bCopy.addEventListener('click', () => window.veroCapture.triggerAction('copy-file', it));
+        const bRev = document.createElement('button');
+        bRev.className = 'btn';
+        bRev.textContent = 'Cartella';
+        bRev.addEventListener('click', () => window.veroCapture.triggerAction('reveal-file', it));
+        acts.append(bOpen, bCopy, bRev);
+        row.append(info, acts);
+        list.appendChild(row);
+      }
+    }
+
+    document.querySelectorAll('.sc-btn').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        listeningKey = btn.dataset.sc;
+        document.querySelectorAll('.sc-btn').forEach((x) => x.classList.remove('listening'));
+        btn.classList.add('listening');
+        btn.textContent = 'Premi i tasti...';
+      });
+    });
+
+    window.addEventListener('keydown', async (e) => {
+      if (!listeningKey) return;
+      e.preventDefault();
+      e.stopPropagation();
+      if (e.key === 'Escape') {
+        listeningKey = null;
+        if (appState) render(appState);
+        return;
+      }
+      if (['Control', 'Shift', 'Alt', 'Meta'].includes(e.key)) return;
+      const parts = [];
+      if (e.ctrlKey) parts.push('Control');
+      if (e.altKey) parts.push('Alt');
+      if (e.shiftKey) parts.push('Shift');
+      const keyName = e.key === ' ' ? 'Space' : (e.key.length === 1 ? e.key.toUpperCase() : e.key);
+      if (parts.length === 0 && !/^F\d+$/.test(keyName) && keyName !== 'PrintScreen') return;
+      parts.push(keyName);
+      const accel = parts.join('+');
+      const key = listeningKey;
+      listeningKey = null;
+      const next = await window.veroCapture.saveSettings({ shortcuts: { [key]: accel } });
+      render(next);
+    });
+
+    const bindSave = (id, fn) => {
+      document.getElementById(id).addEventListener('change', async (e) => {
+        const next = await window.veroCapture.saveSettings(fn(e.target));
+        render(next);
+      });
+    };
+
+    bindSave('sel-preset', (el) => ({ videoPreset: el.value }));
+    bindSave('sel-fps', (el) => ({ videoFps: Number(el.value) }));
+    bindSave('sel-img', (el) => ({ imageFormat: el.value }));
+    bindSave('chk-copy', (el) => ({ copyAfterCapture: el.checked }));
+    bindSave('chk-sysaudio', (el) => ({ recordSystemAudio: el.checked }));
+    bindSave('chk-mic', (el) => ({ recordMic: el.checked }));
+    bindSave('chk-autostart', (el) => ({ autoStart: el.checked }));
+
+    document.getElementById('btn-choose-dir').addEventListener('click', () => window.veroCapture.chooseSaveDir());
+    document.getElementById('act-shot').addEventListener('click', () => window.veroCapture.triggerAction('screenshot-area'));
+    document.getElementById('act-vid').addEventListener('click', () => window.veroCapture.triggerAction('video-area'));
+    document.getElementById('act-full').addEventListener('click', () => window.veroCapture.triggerAction('video-fullscreen'));
+    document.getElementById('act-dir').addEventListener('click', () => window.veroCapture.triggerAction('open-folder'));
+
+    window.veroCapture.onStateChanged(render);
+    window.veroCapture.getState().then(render);
+  </script>
+</body>
+</html>

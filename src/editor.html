@@ -1,0 +1,469 @@
+<!doctype html>
+<html lang="it">
+<head>
+  <meta charset="utf-8" />
+  <title>VeroCapture — Editor Annotazioni &amp; Sfocatura GDPR</title>
+  <link rel="stylesheet" href="./theme.css" />
+  <style>
+    body {
+      height: 100vh;
+      display: flex;
+      flex-direction: column;
+      background: var(--bg-deep);
+      overflow: hidden;
+    }
+    .toolbar {
+      display: flex;
+      align-items: center;
+      flex-wrap: wrap;
+      gap: 8px;
+      padding: 10px 14px;
+      background: var(--surface-solid);
+      border-bottom: 1px solid var(--border);
+    }
+    .brand {
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      padding-right: 12px;
+      border-right: 1px solid var(--border);
+    }
+    .brand img { height: 15px; width: auto; display: block; }
+    .brand span { font-size: 11px; color: var(--text-muted); font-weight: 600; }
+    .tool-group {
+      display: inline-flex;
+      align-items: center;
+      gap: 4px;
+      padding: 3px;
+      border-radius: 999px;
+      background: rgba(255, 255, 255, 0.04);
+      border: 1px solid var(--border);
+    }
+    .tool-btn {
+      min-height: 30px;
+      padding: 0 12px;
+      border-radius: 999px;
+      border: 1px solid transparent;
+      background: transparent;
+      color: var(--text-muted);
+      font-size: 12.5px;
+      font-weight: 500;
+      cursor: pointer;
+    }
+    .tool-btn:hover { color: var(--text); }
+    .tool-btn.active {
+      background: var(--accent);
+      color: var(--accent-text);
+      font-weight: 600;
+    }
+    .tool-btn.gdpr.active {
+      background: #ef4444;
+      color: #ffffff;
+    }
+    .swatches {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      padding: 0 6px;
+    }
+    .swatch {
+      width: 20px;
+      height: 20px;
+      border-radius: 50%;
+      border: 2px solid transparent;
+      cursor: pointer;
+    }
+    .swatch.active { border-color: #ffffff; transform: scale(1.12); }
+    .spacer { flex: 1; }
+    .stage {
+      flex: 1;
+      min-height: 0;
+      overflow: auto;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      padding: 20px;
+      background: radial-gradient(circle at 50% 0%, #151820 0%, #07080a 70%);
+    }
+    .canvas-wrap {
+      position: relative;
+      display: inline-block;
+      box-shadow: 0 20px 56px rgba(0, 0, 0, 0.7);
+      border: 1px solid rgba(255, 255, 255, 0.14);
+      border-radius: 6px;
+      overflow: hidden;
+      background: #000;
+    }
+    canvas {
+      display: block;
+      max-width: calc(100vw - 48px);
+      max-height: calc(100vh - 130px);
+      width: auto;
+      height: auto;
+      cursor: crosshair;
+    }
+    .statusbar {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 7px 14px;
+      font-size: 12px;
+      color: var(--text-muted);
+      background: var(--surface-solid);
+      border-top: 1px solid var(--border);
+    }
+    .text-pop {
+      position: fixed;
+      display: none;
+      padding: 8px;
+      border-radius: 10px;
+      background: #14161a;
+      border: 1px solid rgba(255, 255, 255, 0.22);
+      box-shadow: 0 12px 32px rgba(0, 0, 0, 0.65);
+      gap: 6px;
+      z-index: 40;
+    }
+    .text-pop input {
+      min-width: 220px;
+      padding: 6px 10px;
+      border-radius: 7px;
+      border: 1px solid var(--border);
+      background: #0b0c0e;
+      color: #f5f5f7;
+      font-size: 13px;
+      outline: none;
+    }
+  </style>
+</head>
+<body>
+  <div class="toolbar">
+    <div class="brand">
+      <img src="../assets/wordmark-white.svg" alt="VEROLED" />
+      <span id="ed-ver">Capture</span>
+    </div>
+
+    <div class="tool-group" role="group" aria-label="Strumenti annotazione">
+      <button class="tool-btn active" data-tool="arrow" type="button">Freccia</button>
+      <button class="tool-btn" data-tool="rect" type="button">Riquadro</button>
+      <button class="tool-btn" data-tool="highlight" type="button">Evidenzia</button>
+      <button class="tool-btn" data-tool="text" type="button">Testo</button>
+      <button class="tool-btn gdpr" data-tool="blur" type="button" title="Oscura in modo irreversibile targhe, volti, prezzi o dati personali">Sfoca GDPR</button>
+    </div>
+
+    <div class="swatches" aria-label="Colore annotazione">
+      <button class="swatch active" data-color="#ef4444" style="background:#ef4444" type="button" title="Rosso"></button>
+      <button class="swatch" data-color="#facc15" style="background:#facc15" type="button" title="Giallo"></button>
+      <button class="swatch" data-color="#22c55e" style="background:#22c55e" type="button" title="Verde"></button>
+      <button class="swatch" data-color="#38bdf8" style="background:#38bdf8" type="button" title="Azzurro"></button>
+      <button class="swatch" data-color="#ffffff" style="background:#ffffff" type="button" title="Bianco"></button>
+    </div>
+
+    <select id="size-sel" class="btn" style="padding:0 10px;min-height:32px;font-size:12px" title="Spessore tratto">
+      <option value="3">Sottile</option>
+      <option value="5" selected>Medio</option>
+      <option value="9">Spesso</option>
+    </select>
+
+    <button id="btn-undo" class="btn" type="button" title="Annulla (Ctrl+Z)">Annulla</button>
+    <button id="btn-redo" class="btn" type="button" title="Ripeti (Ctrl+Y)">Ripeti</button>
+
+    <div class="spacer"></div>
+
+    <button id="btn-copy" class="btn" type="button" title="Copia immagine negli appunti (Ctrl+C)">Copia</button>
+    <button id="btn-save-new" class="btn" type="button">Salva copia</button>
+    <button id="btn-save" class="btn btn-primary" type="button" title="Sovrascrivi e copia (Ctrl+S)">Salva</button>
+  </div>
+
+  <div class="stage">
+    <div class="canvas-wrap">
+      <canvas id="cv"></canvas>
+    </div>
+  </div>
+
+  <div class="statusbar">
+    <span id="st-file">Caricamento immagine...</span>
+    <span id="st-msg">Trascina sull'immagine per annotare o sfocare dati sensibili (GDPR)</span>
+  </div>
+
+  <div class="text-pop" id="text-pop">
+    <input id="text-in" type="text" placeholder="Scrivi nota e premi Invio..." />
+    <button id="text-ok" class="btn btn-primary" type="button" style="min-height:30px">Inserisci</button>
+  </div>
+
+  <script>
+    const cv = document.getElementById('cv');
+    const ctx = cv.getContext('2d', { willReadFrequently: true });
+    const stFile = document.getElementById('st-file');
+    const stMsg = document.getElementById('st-msg');
+    const textPop = document.getElementById('text-pop');
+    const textIn = document.getElementById('text-in');
+    const sizeSel = document.getElementById('size-sel');
+
+    let currentFilePath = '';
+    let baseImg = null;
+    let tool = 'arrow';
+    let color = '#ef4444';
+    let strokeWidth = 5;
+
+    let shapes = [];
+    let redoStack = [];
+    let drawing = false;
+    let startPt = null;
+    let curPt = null;
+    let pendingTextPt = null;
+
+    document.querySelectorAll('.tool-btn').forEach((b) => {
+      b.addEventListener('click', () => {
+        document.querySelectorAll('.tool-btn').forEach((x) => x.classList.remove('active'));
+        b.classList.add('active');
+        tool = b.dataset.tool;
+        textPop.style.display = 'none';
+      });
+    });
+
+    document.querySelectorAll('.swatch').forEach((b) => {
+      b.addEventListener('click', () => {
+        document.querySelectorAll('.swatch').forEach((x) => x.classList.remove('active'));
+        b.classList.add('active');
+        color = b.dataset.color;
+      });
+    });
+
+    sizeSel.addEventListener('change', () => {
+      strokeWidth = Number(sizeSel.value) || 5;
+    });
+
+    function canvasPoint(ev) {
+      const r = cv.getBoundingClientRect();
+      return {
+        x: ((ev.clientX - r.left) * cv.width) / r.width,
+        y: ((ev.clientY - r.top) * cv.height) / r.height,
+      };
+    }
+
+    function applyPixelate(x, y, w, h) {
+      const rx = Math.max(0, Math.round(Math.min(x, x + w)));
+      const ry = Math.max(0, Math.round(Math.min(y, y + h)));
+      const rw = Math.min(cv.width - rx, Math.round(Math.abs(w)));
+      const rh = Math.min(cv.height - ry, Math.round(Math.abs(h)));
+      if (rw < 4 || rh < 4) return;
+      const block = Math.max(10, Math.round(Math.min(rw, rh) / 7));
+      const imgData = ctx.getImageData(rx, ry, rw, rh);
+      const d = imgData.data;
+      for (let by = 0; by < rh; by += block) {
+        for (let bx = 0; bx < rw; bx += block) {
+          let r = 0, g = 0, b = 0, c = 0;
+          const maxY = Math.min(rh, by + block);
+          const maxX = Math.min(rw, bx + block);
+          for (let py = by; py < maxY; py++) {
+            for (let px = bx; px < maxX; px++) {
+              const i = (py * rw + px) * 4;
+              r += d[i]; g += d[i + 1]; b += d[i + 2]; c++;
+            }
+          }
+          r = Math.round(r / c); g = Math.round(g / c); b = Math.round(b / c);
+          for (let py = by; py < maxY; py++) {
+            for (let px = bx; px < maxX; px++) {
+              const i = (py * rw + px) * 4;
+              d[i] = r; d[i + 1] = g; d[i + 2] = b; d[i + 3] = 255;
+            }
+          }
+        }
+      }
+      ctx.putImageData(imgData, rx, ry);
+    }
+
+    function drawArrow(s) {
+      const dx = s.x2 - s.x1;
+      const dy = s.y2 - s.y1;
+      const angle = Math.atan2(dy, dx);
+      const headLen = Math.max(16, s.size * 3.8);
+      ctx.save();
+      ctx.strokeStyle = s.color;
+      ctx.fillStyle = s.color;
+      ctx.lineWidth = s.size;
+      ctx.lineCap = 'round';
+      ctx.beginPath();
+      ctx.moveTo(s.x1, s.y1);
+      ctx.lineTo(s.x2 - Math.cos(angle) * (headLen * 0.65), s.y2 - Math.sin(angle) * (headLen * 0.65));
+      ctx.stroke();
+
+      ctx.beginPath();
+      ctx.moveTo(s.x2, s.y2);
+      ctx.lineTo(s.x2 - headLen * Math.cos(angle - Math.PI / 6), s.y2 - headLen * Math.sin(angle - Math.PI / 6));
+      ctx.lineTo(s.x2 - headLen * Math.cos(angle + Math.PI / 6), s.y2 - headLen * Math.sin(angle + Math.PI / 6));
+      ctx.closePath();
+      ctx.fill();
+      ctx.restore();
+    }
+
+    function drawShape(s) {
+      if (s.tool === 'blur') {
+        applyPixelate(s.x1, s.y1, s.x2 - s.x1, s.y2 - s.y1);
+        return;
+      }
+      if (s.tool === 'arrow') {
+        drawArrow(s);
+        return;
+      }
+      if (s.tool === 'rect') {
+        ctx.save();
+        ctx.strokeStyle = s.color;
+        ctx.lineWidth = s.size;
+        ctx.strokeRect(s.x1, s.y1, s.x2 - s.x1, s.y2 - s.y1);
+        ctx.restore();
+        return;
+      }
+      if (s.tool === 'highlight') {
+        ctx.save();
+        ctx.fillStyle = s.color;
+        ctx.globalAlpha = 0.28;
+        ctx.fillRect(s.x1, s.y1, s.x2 - s.x1, s.y2 - s.y1);
+        ctx.restore();
+        return;
+      }
+      if (s.tool === 'text') {
+        const fontSize = Math.max(18, s.size * 4.5);
+        ctx.save();
+        ctx.font = `600 ${fontSize}px "Google Sans Flex", "Segoe UI", sans-serif`;
+        const tw = ctx.measureText(s.text).width;
+        const padX = 10, padY = 6;
+        ctx.fillStyle = 'rgba(11, 12, 14, 0.86)';
+        ctx.fillRect(s.x1 - padX, s.y1 - fontSize - padY / 2, tw + padX * 2, fontSize + padY * 2);
+        ctx.strokeStyle = s.color;
+        ctx.lineWidth = 2;
+        ctx.strokeRect(s.x1 - padX, s.y1 - fontSize - padY / 2, tw + padX * 2, fontSize + padY * 2);
+        ctx.fillStyle = s.color;
+        ctx.fillText(s.text, s.x1, s.y1);
+        ctx.restore();
+      }
+    }
+
+    function redraw(previewShape = null) {
+      if (!baseImg) return;
+      ctx.clearRect(0, 0, cv.width, cv.height);
+      ctx.drawImage(baseImg, 0, 0);
+      for (const s of shapes) drawShape(s);
+      if (previewShape) {
+        drawShape(previewShape);
+        if (previewShape.tool === 'blur') {
+          ctx.save();
+          ctx.strokeStyle = '#ef4444';
+          ctx.lineWidth = 2;
+          ctx.setLineDash([6, 4]);
+          ctx.strokeRect(previewShape.x1, previewShape.y1, previewShape.x2 - previewShape.x1, previewShape.y2 - previewShape.y1);
+          ctx.restore();
+        }
+      }
+    }
+
+    cv.addEventListener('mousedown', (ev) => {
+      if (ev.button !== 0 || !baseImg) return;
+      const pt = canvasPoint(ev);
+      if (tool === 'text') {
+        pendingTextPt = pt;
+        textPop.style.display = 'flex';
+        textPop.style.left = Math.min(window.innerWidth - 320, Math.max(12, ev.clientX)) + 'px';
+        textPop.style.top = Math.min(window.innerHeight - 70, Math.max(60, ev.clientY)) + 'px';
+        textIn.value = '';
+        textIn.focus();
+        return;
+      }
+      drawing = true;
+      startPt = pt;
+      curPt = pt;
+    });
+
+    window.addEventListener('mousemove', (ev) => {
+      if (!drawing) return;
+      curPt = canvasPoint(ev);
+      redraw({ tool, color, size: strokeWidth, x1: startPt.x, y1: startPt.y, x2: curPt.x, y2: curPt.y });
+    });
+
+    window.addEventListener('mouseup', () => {
+      if (!drawing) return;
+      drawing = false;
+      const dist = Math.hypot(curPt.x - startPt.x, curPt.y - startPt.y);
+      if (dist > 4) {
+        shapes.push({ tool, color, size: strokeWidth, x1: startPt.x, y1: startPt.y, x2: curPt.x, y2: curPt.y });
+        redoStack = [];
+      }
+      redraw();
+    });
+
+    function commitText() {
+      const val = textIn.value.trim();
+      textPop.style.display = 'none';
+      if (val && pendingTextPt) {
+        shapes.push({ tool: 'text', color, size: strokeWidth, x1: pendingTextPt.x, y1: pendingTextPt.y, text: val });
+        redoStack = [];
+        redraw();
+      }
+      pendingTextPt = null;
+    }
+
+    document.getElementById('text-ok').addEventListener('click', commitText);
+    textIn.addEventListener('keydown', (e) => {
+      if (e.key === 'Enter') commitText();
+      if (e.key === 'Escape') { textPop.style.display = 'none'; pendingTextPt = null; }
+    });
+
+    function undo() {
+      if (!shapes.length) return;
+      redoStack.push(shapes.pop());
+      redraw();
+    }
+    function redo() {
+      if (!redoStack.length) return;
+      shapes.push(redoStack.pop());
+      redraw();
+    }
+
+    document.getElementById('btn-undo').addEventListener('click', undo);
+    document.getElementById('btn-redo').addEventListener('click', redo);
+
+    async function doCopy() {
+      const dataUrl = cv.toDataURL('image/png');
+      await window.veroCapture.copyEditedImage({ dataUrl });
+      stMsg.textContent = 'Immagine copiata negli appunti (pronta per Ctrl+V)';
+    }
+
+    async function doSave(saveAsNew) {
+      const dataUrl = cv.toDataURL('image/png');
+      const res = await window.veroCapture.saveEditedImage({ filePath: currentFilePath, dataUrl, saveAsNew });
+      if (res && res.ok) {
+        currentFilePath = res.filePath;
+        stMsg.textContent = `Salvato e copiato negli appunti: ${res.filePath}`;
+      }
+    }
+
+    document.getElementById('btn-copy').addEventListener('click', doCopy);
+    document.getElementById('btn-save').addEventListener('click', () => doSave(false));
+    document.getElementById('btn-save-new').addEventListener('click', () => doSave(true));
+
+    window.addEventListener('keydown', (e) => {
+      if (document.activeElement === textIn) return;
+      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'z') { e.preventDefault(); undo(); }
+      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'y') { e.preventDefault(); redo(); }
+      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'c') { e.preventDefault(); doCopy(); }
+      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 's') { e.preventDefault(); doSave(false); }
+    });
+
+    window.veroCapture.onEditorInit((data) => {
+      currentFilePath = data.filePath;
+      document.getElementById('ed-ver').textContent = `Capture v${data.version || '1.0.0'}`;
+      stFile.textContent = `${data.filename} · ${data.width} × ${data.height} px`;
+      const img = new Image();
+      img.onload = () => {
+        baseImg = img;
+        cv.width = img.naturalWidth;
+        cv.height = img.naturalHeight;
+        shapes = [];
+        redoStack = [];
+        redraw();
+      };
+      img.src = data.dataUrl;
+    });
+  </script>
+</body>
+</html>

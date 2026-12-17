@@ -1,0 +1,57 @@
+{
+  "name": "verocapture",
+  "version": "1.0.0",
+  "description": "VeroCapture — Screenshot istantaneo, editor annotazioni con sfocatura GDPR e Screen Recorder MP4/GIF offline per Windows, firmato VEROLED S.R.L.",
+  "main": "src/main.js",
+  "author": "VEROLED S.R.L.",
+  "license": "Proprietary",
+  "scripts": {
+    "start": "electron .",
+    "test": "node --test test/*.test.mjs",
+    "build:win": "electron-builder --win portable nsis --x64",
+    "build:signed": "node scripts/build-signed-win.mjs",
+    "build:signed:check": "node scripts/build-signed-win.mjs --check"
+  },
+  "dependencies": {
+    "ffmpeg-static": "^5.2.0"
+  },
+  "devDependencies": {
+    "electron": "^39.8.10",
+    "electron-builder": "^26.0.12"
+  },
+  "build": {
+    "appId": "com.veroled.verocapture",
+    "productName": "VeroCapture",
+    "asar": true,
+    "asarUnpack": [
+      "node_modules/ffmpeg-static/**"
+    ],
+    "files": [
+      "src/**/*",
+      "assets/**/*",
+      "package.json"
+    ],
+    "directories": {
+      "output": "dist"
+    },
+    "win": {
+      "icon": "assets/icon.ico",
+      "target": [
+        { "target": "portable", "arch": ["x64"] },
+        { "target": "nsis", "arch": ["x64"] }
+      ]
+    },
+    "portable": {
+      "artifactName": "VeroCapture-${version}-Portable.exe"
+    },
+    "nsis": {
+      "oneClick": false,
+      "perMachine": false,
+      "allowToChangeInstallationDirectory": true,
+      "createDesktopShortcut": true,
+      "createStartMenuShortcut": true,
+      "shortcutName": "VeroCapture",
+      "artifactName": "VeroCapture-${version}-Setup.exe"
+    }
+  }
+}
